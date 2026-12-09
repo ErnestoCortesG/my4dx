@@ -1,5 +1,92 @@
 // ── Vista Tablero MCI (WIGs + gráfico racetrack) — extraído de render.js (v2.3) ──
 
+// ── Drilldown de MCI generales ────────────────────────────────────────────
+// Mes abierto por MCI ({ [mciNum]: mes 0..11 }). Solo vive en memoria (no se
+// guarda en la base): es una vista de consulta para cualquier usuario. Un
+// mes abierto por MCI; abrir otro cierra el anterior.
+const MCI_DRILL = {};
+function toggleDrillMCI(n, m, porTeclado) {
+  if (MCI_DRILL[n] === m) delete MCI_DRILL[n]; else MCI_DRILL[n] = m;
+  renderTablero();
+  // Al redibujar se pierde el foco: devolverlo a la columna del mismo mes.
+  const el = document.querySelector(`[data-drill="${n}-${m}"]`);
+  if (el && porTeclado) el.focus({ preventScroll: true });
+}
+// La gráfica puede tener scroll horizontal y cada render lo reinicia: tras
+// dibujar, desplaza cada carril para que su mes abierto quede completo a la vista.
+function scrollDrillsAVista() {
+  Object.entries(MCI_DRILL).forEach(([n, m]) => {
+    const el = document.querySelector(`[data-drill="${n}-${m}"]`);
+    const box = el && el.closest('.wig-track-scroll');
+    if (!box) return;
+    const x = parseFloat(el.getAttribute('x')), w = parseFloat(el.getAttribute('width'));
+    if (x + w > box.scrollLeft + box.clientWidth) box.scrollLeft = x + w - box.clientWidth + 8;
+    else if (x < box.scrollLeft) box.scrollLeft = Math.max(0, x - 8);
+  });
+}
+// Colores del desglose: la paleta de grupo SIN el color de la barra única,
+// para que ningún elemento se confunda con el Total.
+function paletaDrill(colorUnica) {
+  const cu = (colorUnica || '').toLowerCase();
+  const p = PALETA_DRILL.filter(c => c.toLowerCase() !== cu);
+  return p.length ? p : PALETA_DRILL;
+}
+const PALETA_DRILL = ['#3E7CC9', '#EF6A4C', '#7c3aed', '#0f766e', '#b45309'];
+function cerrarDrillMCI(n) {
+  if (!(n in MCI_DRILL)) return;
+  delete MCI_DRILL[n];
+  renderTablero();
+}
+function drillKey(ev, n, m) {
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleDrillMCI(n, m, true); }
+}
+document.addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape' || !Object.keys(MCI_DRILL).length) return;
+  if (document.querySelector('.mov.open')) return;   // Esc de un modal no cierra el desglose
+  Object.keys(MCI_DRILL).forEach(k => delete MCI_DRILL[k]);
+  if (typeof pagina === 'undefined' || pagina === 'tablero') renderTablero();
+});
+
+// Piezas SVG compartidas por las dos gráficas con desglose.
+// Zona clicable de una columna de mes (encima de todo, transparente).
+function drillHit(n, m, x, y, w, h, tip, abierto) {
+  const acc = abierto ? 'cerrar el desglose' : 'desglosar por elemento';
+  return `<rect class="drill-hit${abierto ? ' is-open' : ''}" data-drill="${n}-${m}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="6"
+    fill="transparent" tabindex="0" role="button" aria-expanded="${abierto}"
+    aria-label="${esc(tip)} · ${acc}"
+    onclick="toggleDrillMCI(${n},${m})" onkeydown="drillKey(event,${n},${m})"><title>${esc(tip)}\nClic para ${acc}</title></rect>`;
+}
+// Fondo del mes abierto + botón ✕ (va después de drillHit para quedar encima).
+function drillBanda(n, x, y, w, h, esActual) {
+  return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="6"
+    fill="rgba(27,58,107,.06)" stroke="${esActual ? 'var(--navy)' : 'rgba(27,58,107,.18)'}" stroke-width="1"${esActual ? ' stroke-dasharray="2 2"' : ''}/>`;
+}
+function drillCerrar(n, x, y) {
+  return `<g class="drill-x" role="button" tabindex="0" aria-label="Cerrar desglose"
+    onclick="cerrarDrillMCI(${n})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();cerrarDrillMCI(${n})}">
+    <title>Cerrar desglose</title>
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="var(--navy)"/>
+    <path d="M${(x - 2.6).toFixed(1)} ${(y - 2.6).toFixed(1)}l5.2 5.2M${(x + 2.6).toFixed(1)} ${(y - 2.6).toFixed(1)}l-5.2 5.2" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
+  </g>`;
+}
+// Ancho de la columna desglosada: un carril de 54px por barra.
+const DRILL_SLOT = 54, DRILL_BW = 26, DRILL_PAD = 14;
+// Nombre del elemento bajo su barra; si es largo y tiene espacios, en dos
+// renglones (corte en el espacio más cercano a la mitad). Devuelve
+// { svg, lineas } para que quien llama acomode lo que va debajo.
+function drillLabel(x, y, label) {
+  const t = String(label || '');
+  let partes = [t];
+  if (t.length > 11 && t.includes(' ')) {
+    const mid = t.length / 2;
+    let corte = -1;
+    for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (corte < 0 || Math.abs(i - mid) < Math.abs(corte - mid))) corte = i;
+    partes = [t.slice(0, corte), t.slice(corte + 1)];
+  }
+  const tsp = partes.map((p, i) => `<tspan x="${x.toFixed(1)}" dy="${i ? 9 : 0}">${esc(p)}</tspan>`).join('');
+  return { svg: `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="7.5" font-weight="700" fill="var(--text-2)" text-anchor="middle">${tsp}</text>`, lineas: partes.length };
+}
+
 // ── Tablero (WIGs + predictivas) ──────────────────────────────────────────
 function renderTablero() {
   const s = getSem(sem);
@@ -177,7 +264,10 @@ function renderTablero() {
   // valor que tuvo el banner del MCI (ej. Conservación global) ese mes —
   // el mes en curso se omite porque ya se lee en el número grande del
   // banner y puede seguir cambiando.
-  function wigBarrasMesGrupo(ws, metaLinea, bannerEl, barraUnica, colorUnica) {
+  // Drilldown (solo en barra única): el mes de MCI_DRILL[num] se ensancha y
+  // muestra una barra por elemento + el valor del banner (ej. Conservación
+  // global) como barra azul marino; el resto de los meses no cambia.
+  function wigBarrasMesGrupo(ws, metaLinea, bannerEl, barraUnica, colorUnica, num) {
     const COL = 64, PL = 34, PR = 14, TOP = 34, BOT = 48, H = 198;
     const baseY = H - BOT, usable = baseY - TOP, vmax = 100;
     const hY = v => (v / vmax) * usable;
@@ -201,12 +291,26 @@ function renderTablero() {
     // Solo se muestran los meses con información.
     const mcon = [];
     for (let m = 0; m < 12; m++) if (monthHas(m)) mcon.push(m);
-    const W = PL + PR + Math.max(mcon.length, 1) * COL;
-    const cxAt = i => PL + COL * i + COL / 2;
+    // Mes desglosado (si aplica) y sus barras: elementos con dato + banner.
+    const mOpen = (barraUnica && num !== undefined && mcon.includes(MCI_DRILL[num])) ? MCI_DRILL[num] : null;
+    const wkMes = m => { const lw = ULTIMA_SEM_MES[m]; return lw ? Math.min(lw, sem) : sem; };
+    const itemsDrill = m => {
+      const pal = paletaDrill(colorUnica);
+      const its = info.filter(it => it.cd[m]).map(it => ({ label: it.w.label, val: getWigVal(it.cd[m], it.w.id), color: pal[it.j % pal.length] }));
+      if (bannerEl && wigTieneDatos(bannerEl.id, wkMes(m))) {
+        its.push({ label: bannerEl.label, val: getWigVal(wkMes(m), bannerEl.id), color: 'var(--navy)' });
+      }
+      return its;
+    };
+    const drillItems = mOpen !== null ? itemsDrill(mOpen) : [];
+    const colW = m => m === mOpen ? Math.max(COL, drillItems.length * DRILL_SLOT + DRILL_PAD) : COL;
+    const xs = []; { let x = PL; mcon.forEach((m, i) => { xs[i] = x; x += colW(m); }); }
+    const W = PL + PR + (mcon.length ? mcon.reduce((a, m) => a + colW(m), 0) : COL);
+    const cxAt = i => xs[i] + colW(mcon[i]) / 2;
     const grpW = COL * 0.7, bw = grpW / ws.length, bwv = bw - 3;
     const bwUnica = COL * 0.56;
 
-    let grid = '', barras = '', valores = '', meses = '', highlight = '', bannerFila = '';
+    let grid = '', barras = '', valores = '', meses = '', highlight = '', bannerFila = '', hits = '', drillTop = '', banda = '';
     let bannerShown = false;
     [25, 50, 75, 100].forEach(p => {
       const y = baseY - hY(p);
@@ -215,6 +319,25 @@ function renderTablero() {
     });
     mcon.forEach((m, i) => {
       const cx = cxAt(i);
+      if (m === mOpen) {
+        // ── Mes desglosado: una barra por elemento (+ banner) ──
+        const x0 = xs[i], cw = colW(m);
+        const lin = Math.max(1, ...drillItems.map(it => drillLabel(0, 0, it.label).lineas));
+        banda += drillBanda(num, x0 + 2, TOP - 20, cw - 4, baseY - TOP + 41 + 9 * lin, m === mesActual);
+        drillItems.forEach((it, k) => {
+          const bcx = x0 + DRILL_PAD / 2 + DRILL_SLOT * k + DRILL_SLOT / 2;
+          const bh = Math.max(hY(it.val), 1.5);
+          barras += `<rect x="${(bcx - DRILL_BW / 2).toFixed(1)}" y="${(baseY - bh).toFixed(1)}" width="${DRILL_BW}" height="${bh.toFixed(1)}" rx="2" fill="${it.color}"><title>${esc(`${MESES_G[m]} · ${it.label}: ${fmt(it.val)}%`)}</title></rect>`;
+          valores += bh >= 16
+            ? `<text x="${bcx.toFixed(1)}" y="${(baseY - bh + 12).toFixed(1)}" font-size="9" font-weight="800" fill="#fff" text-anchor="middle">${fmt(it.val)}</text>`
+            : `<text x="${bcx.toFixed(1)}" y="${(baseY - bh - 4).toFixed(1)}" font-size="9" font-weight="800" fill="${it.color}" text-anchor="middle">${fmt(it.val)}</text>`;
+          meses += drillLabel(bcx, baseY + 11, it.label).svg;
+        });
+        meses += `<text x="${cx.toFixed(1)}" y="${(baseY + 15 + 9 * lin).toFixed(1)}" font-size="9.5" font-weight="800" fill="var(--navy)" text-anchor="middle">${MESES_G[m]}</text>`;
+        hits += drillHit(num, m, x0 + 2, TOP - 20, cw - 4, baseY - TOP + 41 + 9 * lin, `${MESES_G[m]} desglosado`, true);
+        drillTop += drillCerrar(num, x0 + cw - 12, TOP - 11);
+        return;   // el valor del banner ya va como barra; no se repite abajo
+      }
       meses += `<text x="${cx.toFixed(1)}" y="${(baseY + 16).toFixed(1)}" font-size="9.5" font-weight="600" fill="#666" text-anchor="middle">${MESES_G[m]}</text>`;
       if (barraUnica) {
         const conDatos = info.filter(it => it.cd[m]);
@@ -225,7 +348,8 @@ function renderTablero() {
         const bh = Math.max(hY(avg), 1.5);
         const detalle = vals.map(x => `${x.it.w.label}: ${fmt(x.val)}%`).join(' · ');
         const tip = `${MESES_G[m]}: ${fmt(avg)}% (${detalle})`;
-        barras += `<rect x="${bx.toFixed(1)}" y="${(baseY - bh).toFixed(1)}" width="${bwUnica.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${colorUnica}"><title>${esc(tip)}</title></rect>`;
+        barras += `<rect x="${bx.toFixed(1)}" y="${(baseY - bh).toFixed(1)}" width="${bwUnica.toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${colorUnica}"></rect>`;
+        if (num !== undefined) hits += drillHit(num, m, xs[i] + 4, TOP - 20, colW(m) - 8, baseY - TOP + 46, tip, false);
         valores += bh >= 16
           ? `<text x="${cx.toFixed(1)}" y="${(baseY - bh + 12).toFixed(1)}" font-size="9" font-weight="800" fill="#fff" text-anchor="middle">${fmt(avg)}</text>`
           : `<text x="${cx.toFixed(1)}" y="${(baseY - bh - 4).toFixed(1)}" font-size="9" font-weight="800" fill="${colorUnica}" text-anchor="middle">${fmt(avg)}</text>`;
@@ -277,21 +401,31 @@ function renderTablero() {
     // último grupo de barras, chocaba con sus valores y con la fila del banner.
     const metaLbl = `<text x="${(PL + 3).toFixed(1)}" y="${(metaY - 4).toFixed(1)}" font-size="8.5" font-weight="700" fill="var(--cta)" text-anchor="start">meta ${fmt(metaLinea)}%</text>`;
 
-    const leyenda = barraUnica
+    const leyenda = mOpen !== null
+      ? `<div class="chart-legend">
+          <span class="chart-legend-item"><span class="chart-legend-sw" style="background:${colorUnica}"></span>Total (${info.map(it => esc(it.w.label)).join(' + ')})</span>
+          <span class="chart-legend-item chart-legend-drill">${MESES_G[mOpen]}:</span>
+          ${drillItems.map(it => `<span class="chart-legend-item"><span class="chart-legend-sw" style="background:${it.color}"></span>${esc(it.label)}</span>`).join('')}
+        </div>`
+      : barraUnica
       ? `<div class="chart-legend">
           <span class="chart-legend-item"><span class="chart-legend-sw" style="background:${colorUnica}"></span>Total (${info.map(it => esc(it.w.label)).join(' + ')})</span>
           ${bannerShown ? `<span class="chart-legend-item"><span class="chart-legend-sw" style="background:var(--navy)"></span>${esc(bannerEl.label)} · meses cerrados</span>` : ''}
+          ${num !== undefined && mcon.length ? '<span class="chart-legend-hint">Clic en un mes para desglosarlo</span>' : ''}
         </div>`
       : `<div class="chart-legend">
           ${info.map(it => `<span class="chart-legend-item"><span class="chart-legend-sw" style="background:${it.color}"></span>${esc(it.w.label)}</span>`).join('')}
           ${bannerShown ? `<span class="chart-legend-item"><span class="chart-legend-sw" style="background:var(--navy)"></span>${esc(bannerEl.label)} · meses cerrados</span>` : ''}
         </div>`;
 
-    return `${leyenda}<div class="wig-track-scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wig-bar-svg-grupo" aria-hidden="true">
-      ${grid}${metaLine}${barras}${highlight}${valores}
+    const svgAttrs = num !== undefined && barraUnica
+      ? `role="group" aria-label="Gráfica mensual; cada mes se puede desglosar por elemento"`
+      : `aria-hidden="true"`;
+    return `${leyenda}<div class="wig-track-scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wig-bar-svg-grupo" ${svgAttrs}>
+      ${banda}${grid}${metaLine}${barras}${highlight}${valores}
       <line x1="${PL}" y1="${baseY}" x2="${(W - PR).toFixed(1)}" y2="${baseY}" stroke="rgba(5,23,46,.15)" stroke-width="1"/>
       ${metaLbl}
-      ${meses}${bannerFila}
+      ${meses}${bannerFila}${hits}${drillTop}
     </svg></div>`;
   }
 
@@ -300,7 +434,7 @@ function renderTablero() {
   // elemento abajo). Escala al mayor entre metaTotal y el mayor total mensual.
   // Línea de meta punteada al nivel de metaTotal; leyenda arriba; resalta el mes
   // en curso; etiqueta con el total encima de cada barra.
-  function wigBarrasApilada(ws, metaTotal, barraUnica, colorUnica) {
+  function wigBarrasApilada(ws, metaTotal, barraUnica, colorUnica, num) {
     const mesActual = MES_DE_SEM[sem];
     const fmt = v => (Math.round(v * 10) / 10).toString();
     // Semana con dato de cada elemento por mes (última captura del mes hasta sem).
@@ -329,16 +463,53 @@ function renderTablero() {
       mcon.forEach(m => { vmax = Math.max(vmax, totalMes(m)); });
       vmax = Math.max(vmax, 1);
       const hY = v => (v / vmax) * usable;
-      const W = PL + PR + Math.max(mcon.length, 6) * COL;
-      const cxAt = i => PL + COL * i + COL / 2;
+      // Drilldown: el mes de MCI_DRILL[num] se ensancha y muestra una barra
+      // por elemento (lado a lado, misma escala), cada una con una marca de
+      // SU meta (la línea punteada es la meta del total) y "total N" arriba.
+      const uni = (ws[0]?.uni || '').trim();
+      const mOpen = (num !== undefined && mcon.includes(MCI_DRILL[num])) ? MCI_DRILL[num] : null;
+      const drillItems = mOpen === null ? [] : info.filter(it => it.cd[mOpen])
+        .map(it => ({ label: it.w.label, val: getWigVal(it.cd[mOpen], it.w.id), meta: it.w.meta, color: paletaDrill(colorUnica)[it.j % paletaDrill(colorUnica).length] }));
+      const colW = m => m === mOpen ? Math.max(COL, drillItems.length * DRILL_SLOT + DRILL_PAD) : COL;
+      const xs = []; { let x = PL; mcon.forEach((m, i) => { xs[i] = x; x += colW(m); }); }
+      const W = PL + PR + Math.max(mcon.reduce((a, m) => a + colW(m), 0), 6 * COL);
+      const cxAt = i => xs[i] + colW(mcon[i]) / 2;
       const bwUnica = COL * 0.56;
-      let grid = '', barras = '', valores = '', meses = '', highlight = '';
+      let grid = '', barras = '', valores = '', meses = '', highlight = '', hits = '', drillTop = '', banda = '';
       [25, 50, 75, 100].forEach(p => {
         const y = baseY - hY(vmax * p / 100);
         grid += `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${(W - PR).toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(5,23,46,.07)" stroke-width="1"/>`;
       });
+      const conU = v => `${fmt(v)}${uni ? ' ' + uni : ''}`;
       mcon.forEach((m, i) => {
         const cx = cxAt(i);
+        if (m === mOpen) {
+          const x0 = xs[i], cw = colW(m);
+          const lin = Math.max(1, ...drillItems.map(it => drillLabel(0, 0, it.label).lineas));
+          banda += drillBanda(num, x0 + 2, TOP - 20, cw - 4, baseY - TOP + 49 + 9 * lin, m === mesActual);
+          const total = drillItems.reduce((a, it) => a + it.val, 0);
+          drillItems.forEach((it, k) => {
+            const bcx = x0 + DRILL_PAD / 2 + DRILL_SLOT * k + DRILL_SLOT / 2;
+            const sh = Math.max(hY(it.val), 0.5), topY = baseY - sh;
+            const pct = it.meta ? Math.round(it.val / it.meta * 100) : null;
+            barras += `<rect x="${(bcx - DRILL_BW / 2).toFixed(1)}" y="${topY.toFixed(1)}" width="${DRILL_BW}" height="${sh.toFixed(1)}" rx="2" fill="${it.color}"><title>${esc(`${MESES_G[m]} · ${it.label}: ${conU(it.val)} de ${conU(it.meta)}${pct !== null ? ` (${pct}%)` : ''}`)}</title></rect>`;
+            if (it.meta) {
+              // Marca de la meta del elemento: raya horizontal sobre su carril.
+              const my = baseY - hY(it.meta);
+              barras += `<line x1="${(bcx - DRILL_BW / 2 - 4).toFixed(1)}" y1="${my.toFixed(1)}" x2="${(bcx + DRILL_BW / 2 + 4).toFixed(1)}" y2="${my.toFixed(1)}" stroke="var(--cta)" stroke-width="2" stroke-linecap="round"/>`;
+            }
+            valores += sh >= 16
+              ? `<text x="${bcx.toFixed(1)}" y="${(topY + 12).toFixed(1)}" font-size="9" font-weight="800" fill="#fff" text-anchor="middle">${fmt(it.val)}</text>`
+              : `<text x="${bcx.toFixed(1)}" y="${(topY - 4).toFixed(1)}" font-size="9" font-weight="800" fill="${it.color}" text-anchor="middle">${fmt(it.val)}</text>`;
+            meses += drillLabel(bcx, baseY + 11, it.label).svg;
+            if (it.meta) meses += `<text x="${bcx.toFixed(1)}" y="${(baseY + 11 + 9 * lin).toFixed(1)}" font-size="7" font-weight="700" fill="var(--cta)" text-anchor="middle">meta ${fmt(it.meta)}</text>`;
+          });
+          meses += `<text x="${cx.toFixed(1)}" y="${(baseY + 23 + 9 * lin).toFixed(1)}" font-size="9.5" font-weight="800" fill="var(--navy)" text-anchor="middle">${MESES_G[m]}</text>`;
+          drillTop += `<text x="${(x0 + 10).toFixed(1)}" y="${(TOP - 8).toFixed(1)}" font-size="8.5" font-weight="800" fill="var(--navy)" text-anchor="start">total ${fmt(total)}</text>`;
+          hits += drillHit(num, m, x0 + 2, TOP - 20, cw - 4, baseY - TOP + 49 + 9 * lin, `${MESES_G[m]} desglosado`, true);
+          drillTop += drillCerrar(num, x0 + cw - 12, TOP - 11);
+          return;
+        }
         meses += `<text x="${cx.toFixed(1)}" y="${(baseY + 16).toFixed(1)}" font-size="9.5" font-weight="600" fill="#666" text-anchor="middle">${MESES_G[m]}</text>`;
         const conDatos = info.filter(it => it.cd[m]);
         if (!conDatos.length) return;
@@ -346,10 +517,10 @@ function renderTablero() {
         const sh = hY(total);
         const topY = baseY - sh;
         const bx = cx - bwUnica / 2;
-        const uni = (ws[0]?.uni || '').trim();
-        const detalle = conDatos.map(it => `${it.w.label}: ${fmt(getWigVal(it.cd[m], it.w.id))}${uni ? ' ' + uni : ''}`).join(' · ');
-        const tip = `${MESES_G[m]}: ${fmt(total)}${uni ? ' ' + uni : ''} (${detalle})`;
-        barras += `<rect x="${bx.toFixed(1)}" y="${topY.toFixed(1)}" width="${bwUnica.toFixed(1)}" height="${Math.max(sh, 0.5).toFixed(1)}" rx="2" fill="${colorUnica}"><title>${esc(tip)}</title></rect>`;
+        const detalle = conDatos.map(it => `${it.w.label}: ${conU(getWigVal(it.cd[m], it.w.id))}`).join(' · ');
+        const tip = `${MESES_G[m]}: ${conU(total)} (${detalle})`;
+        barras += `<rect x="${bx.toFixed(1)}" y="${topY.toFixed(1)}" width="${bwUnica.toFixed(1)}" height="${Math.max(sh, 0.5).toFixed(1)}" rx="2" fill="${colorUnica}"></rect>`;
+        if (num !== undefined) hits += drillHit(num, m, xs[i] + 6, TOP - 20, colW(m) - 12, baseY - TOP + 46, tip, false);
         valores += sh >= 16
           ? `<text x="${cx.toFixed(1)}" y="${(topY + 12).toFixed(1)}" font-size="9" font-weight="800" fill="#fff" text-anchor="middle">${fmt(total)}</text>`
           : `<text x="${cx.toFixed(1)}" y="${(topY - 4).toFixed(1)}" font-size="9" font-weight="800" fill="${colorUnica}" text-anchor="middle">${fmt(total)}</text>`;
@@ -360,15 +531,20 @@ function renderTablero() {
       const metaY = baseY - hY(metaTotal);
       const metaLine = `<line x1="${PL}" y1="${metaY.toFixed(1)}" x2="${(W - PR).toFixed(1)}" y2="${metaY.toFixed(1)}" stroke="var(--cta)" stroke-width="1.2" stroke-dasharray="5 3"/>`;
       const metaLbl = `<text x="${(PL + 3).toFixed(1)}" y="${(metaY - 4).toFixed(1)}" font-size="8.5" font-weight="700" fill="var(--cta)" text-anchor="start">meta ${fmt(metaTotal)}</text>`;
-      const uni = (ws[0]?.uni || '').trim();
       const leyenda = `<div class="chart-legend">
         <span class="chart-legend-item"><span class="chart-legend-sw" style="background:${colorUnica}"></span>Total (${ws.map(w => esc(w.label)).join(' + ')})${uni ? ' · ' + uni : ''}</span>
+        ${mOpen !== null
+          ? `<span class="chart-legend-item chart-legend-drill">${MESES_G[mOpen]}:</span>${drillItems.map(it => `<span class="chart-legend-item"><span class="chart-legend-sw" style="background:${it.color}"></span>${esc(it.label)}</span>`).join('')}<span class="chart-legend-item"><span class="chart-legend-tick"></span>meta por elemento</span>`
+          : (num !== undefined && mcon.length ? '<span class="chart-legend-hint">Clic en un mes para desglosarlo</span>' : '')}
       </div>`;
-      return `${leyenda}<div class="wig-track-scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wig-bar-svg-grupo" aria-hidden="true">
-        ${grid}${metaLine}${barras}${highlight}${valores}
+      const svgAttrs = num !== undefined
+        ? `role="group" aria-label="Gráfica mensual; cada mes se puede desglosar por elemento"`
+        : `aria-hidden="true"`;
+      return `${leyenda}<div class="wig-track-scroll"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" class="wig-bar-svg-grupo" ${svgAttrs}>
+        ${banda}${grid}${metaLine}${barras}${highlight}${valores}
         <line x1="${PL}" y1="${baseY}" x2="${(W - PR).toFixed(1)}" y2="${baseY}" stroke="rgba(5,23,46,.15)" stroke-width="1"/>
         ${metaLbl}
-        ${meses}
+        ${meses}${hits}${drillTop}
       </svg></div>`;
     }
 
@@ -435,8 +611,8 @@ function renderTablero() {
       const avgB = (typeof bannerAvgMCI === 'function') ? bannerAvgMCI(num, ws) : null;
       const colorUnica = cfg?.colorUnica || PALETA_GRUPO[(num - 1) % PALETA_GRUPO.length];
       const chart = tipo === 'apilada'
-        ? wigBarrasApilada(barras, (cfg?.metaLinea ?? 550), cfg?.barraUnica, colorUnica)
-        : wigBarrasMesGrupo(barras, (cfg?.metaLinea ?? 70), bannerEl, cfg?.barraUnica, colorUnica);
+        ? wigBarrasApilada(barras, (cfg?.metaLinea ?? 550), cfg?.barraUnica, colorUnica, num)
+        : wigBarrasMesGrupo(barras, (cfg?.metaLinea ?? 70), bannerEl, cfg?.barraUnica, colorUnica, num);
       return `<div class="mci-block">
         ${mciBannerHTML(num, tit, avgB, resumenMCI(num, ws))}
         <div class="wig-pair"><div class="wrow">
@@ -485,6 +661,7 @@ function renderTablero() {
   </div>`;
   document.getElementById('twigs').innerHTML =
     divMCI + mciNums.map(n => mciBloque(n, ST.mciTitulos?.[n] || `MCI ${n}`, ST.wigs.filter(w => w.mci === n))).join('');
+  scrollDrillsAVista();
 
   // Predictivas — solo integrantes activos (activo !== false)
   const areas = ST.miembros.filter(m => m.activo !== false);

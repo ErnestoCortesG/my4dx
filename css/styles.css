@@ -226,6 +226,17 @@ body{font-size:13px;color:#1a1a18;min-height:100vh;background:var(--bg)}
 .chart-legend-item{display:flex;align-items:center;gap:6px}
 .chart-legend-sw{width:10px;height:10px;border-radius:2.5px;flex-shrink:0}
 .chart-legend-sw.diamond{border-radius:1.5px;transform:rotate(45deg);width:8px;height:8px}
+/* Drilldown de MCI generales: clic en un mes lo desglosa por elemento */
+.chart-legend-hint{margin-left:auto;font-weight:600;font-style:italic;color:var(--text-4)}
+.chart-legend-drill{font-weight:800;color:var(--navy);text-transform:capitalize}
+.chart-legend-tick{width:12px;height:2px;border-radius:1px;background:var(--cta);flex-shrink:0}
+.drill-hit{cursor:pointer;outline:none;transition:fill .15s}
+.drill-hit:hover{fill:rgba(27,58,107,.05)}
+.drill-hit.is-open:hover{fill:transparent}
+.drill-hit:focus-visible{stroke:var(--mid);stroke-width:2}
+.drill-x{cursor:pointer;outline:none}
+.drill-x:hover circle{fill:var(--cta)}
+.drill-x:focus-visible circle{stroke:var(--cta);stroke-width:2}
 .wig-track-scroll{margin:6px 0 2px;overflow-x:auto;padding-bottom:4px}
 .wig-bar-svg-grupo{display:block;height:198px;width:auto;margin:0 auto}
 .wig-semline{display:flex;align-items:center;gap:8px;padding:6px 14px 10px;border-top:1px dashed var(--border)}
