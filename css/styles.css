@@ -227,6 +227,10 @@ body{font-size:13px;color:#1a1a18;min-height:100vh;background:var(--bg)}
 .chart-legend-sw{width:10px;height:10px;border-radius:2.5px;flex-shrink:0}
 .chart-legend-sw.diamond{border-radius:1.5px;transform:rotate(45deg);width:8px;height:8px}
 /* Drilldown de MCI generales: clic en un mes lo desglosa por elemento */
+/* La leyenda reserva SIEMPRE dos renglones: así las gráficas de los MCI
+   quedan alineadas entre sí y no brincan al abrir/cerrar un desglose
+   (la leyenda crece de 1 a 2 renglones al mostrar los elementos). */
+.mci-block .chart-legend{min-height:42px;align-content:flex-start}
 .chart-legend-hint{margin-left:auto;font-weight:600;font-style:italic;color:var(--text-4)}
 .chart-legend-drill{font-weight:800;color:var(--navy);text-transform:capitalize}
 .chart-legend-tick{width:12px;height:2px;border-radius:1px;background:var(--cta);flex-shrink:0}
