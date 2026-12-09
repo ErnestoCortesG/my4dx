@@ -80,6 +80,18 @@ function adminMCIsHTML() {
             onchange="saveMciCfg(${n},'colorUnica',this.value)">
           Color
         </label>` : ''}
+        <label class="wagcfg-lbl" title="Línea base del MCI (el «De X» de la fórmula 4DX). Vacío = inicio de los elementos.">Desde
+          <input type="number" class="wagcfg-inp" value="${cfg.base ?? ''}" placeholder="auto"
+            onchange="saveMciCfg(${n},'base',this.value)">
+        </label>
+        <label class="wagcfg-lbl" title="Fecha límite del MCI (el «para el [fecha]» de la fórmula 4DX)">Fecha límite
+          <input type="date" class="wagcfg-inp wagcfg-date" value="${esc(cfg.fechaLimite || '')}"
+            onchange="saveMciCfg(${n},'fechaLimite',this.value)">
+        </label>
+        <label class="wagcfg-lbl" title="Texto libre bajo el nombre del MCI. Vacío = «De [desde] a [meta] para el [fecha]» automático.">Texto meta
+          <input type="text" class="wagcfg-inp wagcfg-txt" autocomplete="off" value="${esc(cfg.textoMeta || '')}" placeholder="automático"
+            onchange="saveMciCfg(${n},'textoMeta',this.value)">
+        </label>
         <button type="button" class="waeadd" onclick="addWigToMCI(${n})">+ Elemento</button>
         <button type="button" class="wagdel" onclick="delMCI(${n})" title="Eliminar este MCI y todos sus elementos">×</button>
       </div>
@@ -98,7 +110,17 @@ function saveMCITitulo(num, titulo) {
 function saveMciCfg(n, field, val) {
   if (!ST.mciCfg) ST.mciCfg = {};
   if (!ST.mciCfg[n]) ST.mciCfg[n] = {};
-  ST.mciCfg[n][field] = field === 'metaLinea' ? (parseFloat(val) || 0) : val;
+  if (field === 'base' || field === 'fechaLimite' || field === 'textoMeta') {
+    // Opcionales: vacío = quitar el campo (vuelve al valor automático).
+    const v = typeof val === 'string' ? val.trim() : val;
+    if (v === '' || v === null || v === undefined || (field === 'base' && isNaN(parseFloat(v)))) {
+      delete ST.mciCfg[n][field];
+    } else {
+      ST.mciCfg[n][field] = field === 'base' ? parseFloat(v) : v;
+    }
+  } else {
+    ST.mciCfg[n][field] = field === 'metaLinea' ? (parseFloat(val) || 0) : val;
+  }
   renderTablero();
   guardarConfig();
 }

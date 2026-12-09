@@ -199,7 +199,12 @@ body{font-size:13px;color:#1a1a18;min-height:100vh;background:var(--bg)}
 .mci-banner-pill{align-self:flex-start;background:var(--c);color:#fff;font-weight:800;font-size:12px;padding:5px 12px;border-radius:20px;white-space:nowrap}
 .mci-banner-big{font-size:52px;font-weight:900;line-height:.9;color:var(--ct);font-family:'Lato',sans-serif}
 .mci-banner-big span{font-size:24px;font-weight:800}
-@media (max-width:600px){.mci-banner-big{font-size:40px}.mci-banner-tit{font-size:16px}}
+.mci-banner-titwrap{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mci-banner-meta{font-size:13px;font-weight:700;color:var(--text-2)}
+.mci-banner-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0;text-align:right}
+.mci-banner-lbl{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.mci-banner-av{font-size:13px;font-weight:800;color:var(--ct)}
+@media (max-width:600px){.mci-banner-big{font-size:40px}.mci-banner-tit{font-size:16px}.mci-banner-meta{font-size:12px}}
 .mci-tit{font-size:13px;font-weight:700;color:#fff;flex:1}
 .mci-avg{font-size:24px;font-weight:900;color:#fff;letter-spacing:-.02em;line-height:1;background:rgba(255,255,255,.15);padding:3px 10px;border-radius:6px}
 .badge{padding:3px 8px;border-radius:12px;font-size:10px;font-weight:700}
@@ -368,7 +373,7 @@ table.ptbl tr:hover td{background:#fafaf8}
 .wasub{font-size:10px;color:var(--text-4);margin-top:2px}
 /* MCI Admin */
 .wagroup{border:1px solid #dde3ee;border-radius:8px;margin-bottom:14px;overflow:hidden}
-.waghdr{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#edf0f9;border-bottom:1px solid #dde3ee}
+.waghdr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 14px;background:#edf0f9;border-bottom:1px solid #dde3ee}
 .wagnum{font-size:11px;font-weight:700;color:#fff;background:var(--mid);border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .wagtit-inp{flex:1;font-size:13px;font-weight:700;color:var(--mid);border:1px solid transparent;border-radius:5px;padding:3px 6px;background:transparent;outline:none}
 .wagtit-inp:hover{border-color:var(--border);background:var(--surface)}
@@ -402,6 +407,8 @@ table.ptbl tr:hover td{background:#fafaf8}
 .wagcfg-sel,.wagcfg-inp{font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:5px;outline:none;color:#222;background:var(--surface);text-transform:none;font-weight:400}
 .wagcfg-sel{cursor:pointer}
 .wagcfg-inp{max-width:70px}
+.wagcfg-inp.wagcfg-date{max-width:135px}
+.wagcfg-inp.wagcfg-txt{max-width:220px;min-width:140px}
 .wagcfg-sel:focus,.wagcfg-inp:focus{border-color:var(--mid);box-shadow:0 0 0 2px rgba(27,58,107,.12)}
 .wagcfg-chk{cursor:pointer;gap:5px;text-transform:none;letter-spacing:0;font-size:11px}.wagcfg-chk input{cursor:pointer;accent-color:var(--mid)}
 .wagcfg-color{width:28px;height:22px;padding:1px;border:1px solid var(--border);border-radius:4px;cursor:pointer;background:none}

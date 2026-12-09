@@ -68,6 +68,78 @@ function bannerAvgMCI(n, ws) {
   return { avg: clamp(prog.reduce((a, b) => a + b, 0) / prog.length), raw: null, uni: null };
 }
 
+// ── Resumen "Actual / Meta" de un MCI general (formato 4DX) ───────────────
+// Devuelve { actual, base, meta, uni } en la MISMA unidad del MCI, para el
+// banner ("ACTUAL" + "De [base] a [meta] para el [fecha]"). No decide colores:
+// el semáforo sigue saliendo de bannerAvgMCI.
+// 1) Elemento con rol 'banner' y datos → su valor, su inicio y su meta.
+// 2) 'apilada' (conteos) → suma de las barras; meta = metaLinea del MCI o,
+//    si falta, la suma de las metas de las barras.
+// 3) 'agrupada' / default (porcentajes) → promedio de valores, inicios y metas.
+// `actual` es null si ningún elemento tiene datos capturados.
+function resumenMCI(n, ws) {
+  ws = ws || [];
+  const cfg = ST.mciCfg?.[n] || {};
+  const banner = ws.find(e => e.rol === 'banner' && wigTieneDatos(e.id))
+              || ws.find(e => e.rol === 'banner');
+  const bars = ws.filter(e => e.rol !== 'banner');
+  const suma = (arr, f) => arr.reduce((a, e) => a + (Number(f(e)) || 0), 0);
+  const prom = (arr, f) => arr.length ? suma(arr, f) / arr.length : 0;
+  let r;
+  if (banner) {
+    r = { actual: wigTieneDatos(banner.id) ? getWigVal(sem, banner.id) : null,
+          base: banner.inicio, meta: banner.meta, uni: banner.uni };
+  } else if (!bars.length) {
+    return { actual: null, base: null, meta: null, uni: '' };
+  } else {
+    const tipo = cfg.tipo || (bars.every(w => (w.uni || '').trim() === '%') ? 'agrupada' : 'apilada');
+    const conDatos = bars.filter(w => wigTieneDatos(w.id));
+    if (tipo === 'apilada') {
+      r = { actual: conDatos.length ? suma(conDatos, w => getWigVal(sem, w.id)) : null,
+            base: suma(bars, w => w.inicio),
+            meta: cfg.metaLinea || suma(bars, w => w.meta), uni: bars[0].uni };
+    } else {
+      r = { actual: conDatos.length ? prom(conDatos, w => getWigVal(sem, w.id)) : null,
+            base: prom(bars, w => w.inicio),
+            meta: cfg.metaLinea || prom(bars, w => w.meta), uni: bars[0].uni };
+    }
+  }
+  // Línea base explícita del MCI (Administración) tiene prioridad.
+  if (cfg.base !== undefined && cfg.base !== null && cfg.base !== '') r.base = Number(cfg.base);
+  r.uni = (r.uni || '').trim();
+  return r;
+}
+
+// Número + unidad: "75%" pegado; cualquier otra unidad con espacio ("550 claves").
+function fmtUni(v, uni) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  const n = (Math.round(Number(v) * 10) / 10).toLocaleString('es-MX');
+  uni = (uni || '').trim();
+  return uni === '%' ? n + '%' : (uni ? n + ' ' + uni : n);
+}
+
+// Fecha ISO (AAAA-MM-DD) → "31-dic-2026". Vacía o inválida → ''.
+function fmtFechaCorta(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return '';
+  const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return `${parseInt(m[3])}-${MES[parseInt(m[2]) - 1]}-${m[1]}`;
+}
+
+// Línea de meta bajo el nombre del MCI. Texto libre de Administración si
+// existe; si no, la fórmula 4DX "De [base] a [meta] para el [fecha]"
+// (sin "para el …" cuando no hay fecha límite capturada).
+function textoMetaMCI(n, res) {
+  const cfg = ST.mciCfg?.[n] || {};
+  if ((cfg.textoMeta || '').trim()) return cfg.textoMeta.trim();
+  if (res.meta === null || res.meta === undefined) return '';
+  const f = fmtFechaCorta(cfg.fechaLimite);
+  // "%" se repite en ambos extremos ("De 0% a 75%"); otras unidades solo al
+  // final ("De 0 a 550 claves").
+  const desde = res.uni === '%' ? fmtUni(res.base || 0, '%') : fmtUni(res.base || 0, '');
+  return `De ${desde} a ${fmtUni(res.meta, res.uni)}${f ? ' para el ' + f : ''}`;
+}
+
 // ── Sidebar ────────────────────────────────────────────────────────────────
 function renderSidebar() {
   const s = getSem(sem), cs = s.comps || [];

@@ -62,25 +62,43 @@ function renderTablero() {
   // `avg` (progreso hacia la meta); el número grande muestra `raw` tal cual
   // cuando existe (elemento fuente ya en %, capturado directo en Administración
   // y que se reemplaza cada vez, sin acumular) — si no, muestra `avg`.
-  function mciBannerHTML(num, tit, info) {
+  // `res` (resumenMCI) aporta el valor ACTUAL en la unidad del MCI y la meta;
+  // el número grande muestra el actual y, debajo, el % de avance a la meta.
+  function mciBannerHTML(num, tit, info, res) {
     const esObj = info !== null && typeof info === 'object';
     const avg = esObj ? info.avg : info;
-    const raw = esObj ? info.raw : null;
     const st = avg === null ? { c:'#8a97a3', ct:'#8a97a3', cb:'var(--surf2)', txt:'Sin datos' }
       : avg >= 100 ? { c:'#2e9c46', ct:'#2e9c46', cb:'#eefaf0', txt:'VERDE · vamos bien' }
       : avg >= 50  ? { c:'#E0A800', ct:'#b87900', cb:'#fffaed', txt:'AMARILLO · atención' }
       :              { c:'#E02500', ct:'#E02500', cb:'#fff2ef', txt:'ROJO · vamos mal' };
-    const num2 = (raw !== null && raw !== undefined) ? Math.round(raw * 10) / 10 : avg;
+    const metaTxt = res ? textoMetaMCI(num, res) : '';
+    const hayActual = res && res.actual !== null && res.actual !== undefined;
+    let bigNum, bigUni;
+    if (hayActual) {
+      const u = res.uni;
+      bigNum = (Math.round(res.actual * 10) / 10).toLocaleString('es-MX');
+      bigUni = u === '%' ? '%' : (u ? ' ' + u : '');
+    } else {
+      bigNum = avg === null ? '—' : avg;
+      bigUni = avg === null ? '' : '%';
+    }
     return `<div class="mci-banner" style="--c:${st.c};--ct:${st.ct};--cb:${st.cb}">
       <div class="mci-banner-dot"></div>
       <div class="mci-banner-mid">
         <div class="mci-banner-toprow">
           <div class="mci-num">${num}</div>
-          <div class="mci-banner-tit">${esc(tit)}</div>
+          <div class="mci-banner-titwrap">
+            <div class="mci-banner-tit">${esc(tit)}</div>
+            ${metaTxt ? `<div class="mci-banner-meta">${esc(metaTxt)}</div>` : ''}
+          </div>
         </div>
         <span class="mci-banner-pill">${st.txt}</span>
       </div>
-      <div class="mci-banner-big">${avg === null ? '—' : num2}<span>${avg === null ? '' : '%'}</span></div>
+      <div class="mci-banner-right">
+        ${hayActual ? '<div class="mci-banner-lbl">Actual</div>' : ''}
+        <div class="mci-banner-big">${bigNum}<span>${esc(bigUni)}</span></div>
+        ${hayActual && avg !== null ? `<div class="mci-banner-av">${avg}% de la meta</div>` : ''}
+      </div>
     </div>`;
   }
   function wigBarrasMes(w) {
@@ -420,7 +438,7 @@ function renderTablero() {
         ? wigBarrasApilada(barras, (cfg?.metaLinea ?? 550), cfg?.barraUnica, colorUnica)
         : wigBarrasMesGrupo(barras, (cfg?.metaLinea ?? 70), bannerEl, cfg?.barraUnica, colorUnica);
       return `<div class="mci-block">
-        ${mciBannerHTML(num, tit, avgB)}
+        ${mciBannerHTML(num, tit, avgB, resumenMCI(num, ws))}
         <div class="wig-pair"><div class="wrow">
           <div class="wig-track">${chart}</div>
         </div></div>
@@ -450,7 +468,7 @@ function renderTablero() {
     const et  = avg === null ? 'Sin datos' : avg >= 100 ? 'Verde' : avg >= 50 ? 'Amarillo' : 'Rojo';
 
     return `<div class="mci-block">
-      ${mciBannerHTML(num, tit, avg)}${rows}
+      ${mciBannerHTML(num, tit, avg, resumenMCI(num, ws))}${rows}
     </div>`;
   }
   const mciNums = [...new Set(ST.wigs.map(w => w.mci))].sort((a,b) => a-b);
